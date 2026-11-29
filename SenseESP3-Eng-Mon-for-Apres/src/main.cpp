@@ -34,6 +34,19 @@
 using namespace sensesp;
 using namespace sensesp::onewire;
 
+namespace {
+constexpr int kI2cSdaPin = 21;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr int kI2cSclPin = 18;
+constexpr int kOneWirePin = 17;
+constexpr int kPressureAdcPin = 4;
+#else
+constexpr int kI2cSclPin = 22;
+constexpr int kOneWirePin = 25;
+constexpr int kPressureAdcPin = 36;
+#endif
+}  // namespace
+
 // 1) Direct copy from old Main.ccp - Start 
 class FuelInterpreter : public CurveInterpolator {
  public:
@@ -100,7 +113,7 @@ void setup() {
   SetupLogging(ESP_LOG_DEBUG);
 
   // 3) Direct copy from old Main.ccp - Start
-  Wire.begin(21,22);                // join i2c bus (address optional for master)
+  Wire.begin(kI2cSdaPin, kI2cSclPin);
   // 3) Direct copy from old Main.ccp - End
 
   // Construct the global SensESPApp() object
@@ -118,7 +131,7 @@ void setup() {
 // 4) Direct copy from old Main.ccp - Start
 /// 1-Wire Temp Sensors - Exhaust Temp Sensors ///
 
-  DallasTemperatureSensors* dts = new DallasTemperatureSensors(25); //digital 2
+  DallasTemperatureSensors* dts = new DallasTemperatureSensors(kOneWirePin);
 
  // Oil temp (fasten to oil P sensor) - /propulsion/engine/oilTemperature
  auto oil_temp =
@@ -313,7 +326,7 @@ sensor->connect_to(new Frequency(6))
 
 const float Vin = 3.45;
 const float R1 = 47.0;
-auto* analog_input = new AnalogInput(36, 500); //- Pin 36 is Analogue 0
+auto* analog_input = new AnalogInput(kPressureAdcPin, 500);
 
 analog_input->connect_to(new AnalogVoltage(Vin,Vin))
       ->connect_to(new VoltageDividerR2(R1, Vin, "/Engine Pressure/sender"))
