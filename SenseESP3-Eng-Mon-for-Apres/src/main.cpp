@@ -120,7 +120,7 @@ void setup() {
   SensESPAppBuilder builder;
   sensesp_app = (&builder)
                     // Set a custom hostname for the app.
-                    ->set_hostname("my-sensesp-project")
+                    ->set_hostname("sensesp1.dots")
                     // Optionally, hard-code the WiFi and Signal K server
                     // settings. This is normally not needed.
                     //->set_wifi_client("My WiFi SSID", "my_wifi_password")
@@ -161,33 +161,35 @@ ConfigItem(oil_temp_sk_output)
 oil_temp->connect_to(oil_temp_calibration)
  ->connect_to(oil_temp_sk_output);
 
-// Aft Cabin temp - /environment/inside/aftCabin/temperature                             
-auto aft_cabin_temp =
-new OneWireTemperature(dts, 5000, "/aft_cabinTemperature/oneWire");
+// Cabin and refrigeration temperatures on the shared OneWire bus.
+const auto add_inside_temperature =
+    [dts](const char* title, const char* config_root, const char* signal_k_path) {
+      const String root(config_root);
+      auto* sensor = new OneWireTemperature(dts, 5000, root + "/oneWire");
+      auto* calibration = new Linear(1.0, 0.0, root + "/linear");
+      auto* output = new SKOutputFloat(signal_k_path, root + "/skPath");
 
-ConfigItem(aft_cabin_temp)
-->set_title("Aft Cabin Temperature")
-->set_description("Temperature of the Aft Cabin")
-->set_sort_order(100);
+      ConfigItem(sensor)
+          ->set_title(title)
+          ->set_sort_order(100);
+      ConfigItem(calibration)
+          ->set_title(String(title) + " Calibration")
+          ->set_sort_order(200);
+      ConfigItem(output)
+          ->set_title(String(title) + " Signal K Path")
+          ->set_sort_order(300);
 
-auto aft_cabin_temp_calibration =
-new Linear(1.0, 0.0, "/aft_cabinTemperature/linear");
+      sensor->connect_to(calibration)->connect_to(output);
+    };
 
-ConfigItem(aft_cabin_temp_calibration)
-->set_title("Aft Cabin Temperature Calibration")
-->set_description("Calibration for the Aft Cabin temperature sensor")
-->set_sort_order(200);
-
-auto aft_cabin_temp_sk_output = new SKOutputFloat(
-"environment.inside.aft_cabinTemperature", "/aft_cabinTemperature/skPath");
-
-ConfigItem(aft_cabin_temp_sk_output)
-->set_title("Aft Cabin Temperature Signal K Path")
-->set_description("Signal K path for the Aft Cabin temperature")
-->set_sort_order(300);
-
-aft_cabin_temp->connect_to(aft_cabin_temp_calibration)
-->connect_to(aft_cabin_temp_sk_output);
+add_inside_temperature("Port Cabin Temperature", "/portCabinTemperature",
+                       "environment.inside.port_cabin.temperature");
+add_inside_temperature("Stbd Cabin Temperature", "/stbdCabinTemperature",
+                       "environment.inside.stbd_cabin.temperature");
+add_inside_temperature("Refrigerator Temperature", "/refrigeratorTemperature",
+                       "environment.inside.refrigerator.temperature");
+add_inside_temperature("Freezer Temperature", "/freezerTemperature",
+                       "environment.inside.freezer.temperature");
 
 // Exhaust Elbow Temp sensor - /propulsion/engine/intakeManifoldTemperature
 auto elbow_temp =
@@ -272,6 +274,36 @@ ConfigItem(alternator_temp_sk_output)
 
 alternator_temp->connect_to(alternator_temp_calibration)
 ->connect_to(alternator_temp_sk_output);
+
+
+// Engine room air temperature on the shared OneWire bus.
+auto engine_room_temp =
+    new OneWireTemperature(dts, 5000, "/engineRoomTemperature/oneWire");
+
+ConfigItem(engine_room_temp)
+    ->set_title("Engine Room Temperature")
+    ->set_description("OneWire sensor for engine room air temperature")
+    ->set_sort_order(100);
+
+auto engine_room_temp_calibration =
+    new Linear(1.0, 0.0, "/engineRoomTemperature/linear");
+
+ConfigItem(engine_room_temp_calibration)
+    ->set_title("Engine Room Temperature Calibration")
+    ->set_description("Calibration for the engine room temperature sensor")
+    ->set_sort_order(200);
+
+auto engine_room_temp_sk_output = new SKOutputFloat(
+    "environment.inside.engineRoom.temperature", "/engineRoomTemperature/skPath");
+
+ConfigItem(engine_room_temp_sk_output)
+    ->set_title("Engine Room Temperature Signal K Path")
+    ->set_description("Signal K path for engine room air temperature")
+    ->set_sort_order(300);
+
+engine_room_temp->connect_to(engine_room_temp_calibration)
+    ->connect_to(engine_room_temp_sk_output);
+
 // 4) Direct copy from old Main.ccp - End
 
 // 5) Direct copy from old Main.ccp - Start
