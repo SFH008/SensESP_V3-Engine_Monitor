@@ -17,6 +17,7 @@
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/system/lambda_consumer.h"
 #include "sensesp_app_builder.h"
+#include "engine_can.h"
 
 //Old main refernces
 #include <Adafruit_BME280.h>  //JG Added
@@ -104,7 +105,7 @@ class PressureInterpreter : public CurveInterpolator {
 
   float read_temp_callback() { return (bme280.readTemperature() + 273.15);}
   float read_pressure_callback() { return (bme280.readPressure());}
-  float read_humidity_callback() { return (bme280.readHumidity());}
+  float read_humidity_callback() { return bme280.readHumidity() / 100.0f;}
 
 // 2) Direct copy from old Main.ccp - End
 
@@ -114,6 +115,17 @@ void setup() {
 
   // 3) Direct copy from old Main.ccp - Start
   Wire.begin(kI2cSdaPin, kI2cSclPin);
+  ESP_LOGI("i2c_scan", "Scanning SDA=%d SCL=%d", kI2cSdaPin, kI2cSclPin);
+  int devices_found = 0;
+  for (uint8_t address = 0x08; address <= 0x77; ++address) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      ESP_LOGI("i2c_scan", "Device responded at 0x%02X",
+               static_cast<unsigned>(address));
+      ++devices_found;
+    }
+  }
+  ESP_LOGI("i2c_scan", "Scan complete: %d device(s)", devices_found);
   // 3) Direct copy from old Main.ccp - End
 
   // Construct the global SensESPApp() object
@@ -127,6 +139,8 @@ void setup() {
                     //->set_wifi_access_point("My AP SSID", "my_ap_password")
                     //->set_sk_server("192.168.10.3", 80)
                     ->get_app();
+
+  setup_engine_can();
 
 // 4) Direct copy from old Main.ccp - Start
 /// 1-Wire Temp Sensors - Exhaust Temp Sensors ///
@@ -320,7 +334,10 @@ sensor->connect_to(new Frequency(multiplier, config_path_calibrate))
         ->connect_to(new SKOutputFloat("propulsion.engine.revolutions", config_path_skpath));  
         // connect the output of Frequency() to a Signal K Output as a number
 
-sensor->connect_to(new Frequency(6))
+auto* rpm_for_fuel = sensor->connect_to(new Frequency(6));
+connect_engine_can_rpm(rpm_for_fuel);
+
+rpm_for_fuel
 // times by 6 to go from Hz to RPM
          ->connect_to(new FuelInterpreter("/Engine Fuel/curve"))
         ->connect_to(new SKOutputFloat("propulsion.engine.fuel.rate", "/Engine Fuel/sk_path"));
@@ -333,7 +350,11 @@ sensor->connect_to(new Frequency(6))
   // If you need to use the TwoWire library instead of the Wire library, there
   // is a different constructor: see bmp280.h
 
-  bme280.begin();
+  if (bme280.begin(0x76)) {
+    ESP_LOGI("i2c_scan", "BME280 initialized at 0x76");
+  } else {
+    ESP_LOGW("i2c_scan", "BME280 initialization failed at 0x76");
+  }
   // Create a RepeatSensor with float output that reads the temperature
   // using the function defined above.
   auto* bme280_temp =
